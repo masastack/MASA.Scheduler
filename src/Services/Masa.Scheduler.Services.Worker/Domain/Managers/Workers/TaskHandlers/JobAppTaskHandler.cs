@@ -5,8 +5,6 @@ namespace Masa.Scheduler.Services.Worker.Domain.Managers.Workers.TaskHandlers;
 
 public class JobAppTaskHandler : ITaskHandler
 {
-    const string RESOURCE_PATH = "/ResourceFiles";
-    const string EXTRACT_PATH = "/ExtractFiles";
     const string JOB_SHELL_SOURCE_PATH = "/JobShell";
     const string JOB_SHELL_NAME = "Masa.Scheduler.Shells.JobShell.dll";
     const string DLL_EXTENSION = ".dll";
@@ -19,6 +17,7 @@ public class JobAppTaskHandler : ITaskHandler
     private readonly SchedulerLogger _schedulerLogger;
     private readonly IMasaStackConfig _masaStackConfig;
     private readonly IMultiEnvironmentContext _multiEnvironmentContext;
+    private readonly JobAppResourceStore _resourceStore;
     private Guid _taskId;
     private Guid _jobId;
     private string _message = string.Empty;
@@ -29,7 +28,8 @@ public class JobAppTaskHandler : ITaskHandler
         ILoggerFactory loggerFactory,
         SchedulerLogger schedulerLogger,
         IMasaStackConfig masaStackConfig,
-        IMultiEnvironmentContext multiEnvironmentContext)
+        IMultiEnvironmentContext multiEnvironmentContext,
+        JobAppResourceStore resourceStore)
     {
         _httpClientFactory = httpClientFactory;
         _logger = logger;
@@ -37,6 +37,7 @@ public class JobAppTaskHandler : ITaskHandler
         _schedulerLogger = schedulerLogger;
         _masaStackConfig = masaStackConfig;
         _multiEnvironmentContext = multiEnvironmentContext;
+        _resourceStore = resourceStore;
     }
 
     TaskRunStatus _runStatus = TaskRunStatus.Failure;
@@ -65,10 +66,12 @@ public class JobAppTaskHandler : ITaskHandler
 
         _runStatus = TaskRunStatus.Failure;
 
-        var jobExtractPath = GetJobExtractPath(jobDto.Id, resource);
-        var jobResoucePath = GetJobResourcePath(jobDto.Id, resource);
-
-        await ProcessResource(resource, jobExtractPath, jobResoucePath);
+        // 同一资源版本在本 Worker 上只保留一份，所有 Job 共享；持有租约期间（含整个运行过程）清理任务不会删除该目录
+        using var resourceLease = await _resourceStore.AcquireAsync(
+            resource,
+            (downloadPath, extractPath) => PrepareResourceAsync(resource, downloadPath, extractPath),
+            token);
+        var jobExtractPath = resourceLease.ExtractPath;
 
         var processUtils = new ProcessUtils(_loggerFactory);
 
@@ -149,20 +152,6 @@ public class JobAppTaskHandler : ITaskHandler
         return parameters;
     }
 
-    private string GetJobExtractPath(Guid jobId, SchedulerResourceDto resouce)
-    {
-        var version = resouce.Version;
-
-        var jobExtractPath = _rootPath + Path.Combine(EXTRACT_PATH, jobId.ToString(), version);
-
-        if (!Directory.Exists(jobExtractPath))
-        {
-            Directory.CreateDirectory(jobExtractPath);
-        }
-
-        return jobExtractPath;
-    }
-
     private void JobAppErrorDataReceived(object? sender, System.Diagnostics.DataReceivedEventArgs e)
     {
         if (e.Data == null)
@@ -225,17 +214,16 @@ public class JobAppTaskHandler : ITaskHandler
         }
     }
 
-    private async Task ProcessResource(SchedulerResourceDto resource, string jobExtractPath, string resourcePath)
+    /// <summary>
+    /// 本机首次使用该资源版本时调用：下载到 <paramref name="downloadPath"/>，再把可运行的内容放到 <paramref name="extractPath"/>。
+    /// 两个都是临时目录，成功后由 <see cref="JobAppResourceStore"/> 原子发布，下载的压缩包随即删除。
+    /// </summary>
+    private async Task PrepareResourceAsync(SchedulerResourceDto resource, string downloadPath, string extractPath)
     {
-        var filePath = Path.Combine(resourcePath, resource.Name);
-
-        if (File.Exists(filePath))
-        {
-            return;
-        }
+        var filePath = Path.Combine(downloadPath, resource.Name);
 
         _schedulerLogger.LogInformation($"Start download Resource", WriterTypes.Worker, _taskId, _jobId);
-        await DownloadResource(resource, resourcePath);
+        await DownloadResource(resource, downloadPath);
         _schedulerLogger.LogInformation($"Download resource success", WriterTypes.Worker, _taskId, _jobId);
 
         if (!File.Exists(filePath))
@@ -246,19 +234,14 @@ public class JobAppTaskHandler : ITaskHandler
         if (resource.Name.EndsWith(DLL_EXTENSION))
         {
             _schedulerLogger.LogInformation($"Start copy resource. version: {resource.Version}", WriterTypes.Worker, _taskId, _jobId);
-            await CopyFolder(resourcePath, jobExtractPath);
+            await CopyFolder(downloadPath, extractPath);
             _schedulerLogger.LogInformation($"Copy resource success. version: {resource.Version}", WriterTypes.Worker, _taskId, _jobId);
         }
         else
         {
             _schedulerLogger.LogInformation($"Start decompress files. version: {resource.Version}", WriterTypes.Worker, _taskId, _jobId);
-            DeCompressFile(resource, resourcePath, jobExtractPath);
+            DeCompressFile(resource, downloadPath, extractPath);
             _schedulerLogger.LogInformation($"Decompress files success. version: {resource.Version}", WriterTypes.Worker, _taskId, _jobId);
-
-            if (!Directory.Exists(jobExtractPath))
-            {
-                throw new UserFriendlyException("Cannot found decompress folder, version: {resource.Version}");
-            }
         }
     }
 
@@ -318,14 +301,6 @@ public class JobAppTaskHandler : ITaskHandler
             _schedulerLogger.LogError(ex, "Download resource error", WriterTypes.Worker, _taskId, _jobId);
             throw;
         }
-    }
-
-    private string GetJobResourcePath(Guid jobId, SchedulerResourceDto resource)
-    {
-        //  /root/ResourcesFiles/0D627EA9-8656-4797-C4FE-08DA62E10FEE/1.0.0
-        var path = Path.Combine(_rootPath + RESOURCE_PATH, jobId.ToString(), resource.Version);
-
-        return path;
     }
 
     private void DeCompressFile(SchedulerResourceDto resource, string resourcePath, string jobExtractPath)

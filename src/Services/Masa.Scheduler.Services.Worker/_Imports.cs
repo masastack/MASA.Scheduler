@@ -7,6 +7,8 @@ global using System.Diagnostics;
 global using System.IO.Compression;
 global using System.Net;
 global using System.Reflection;
+global using System.Security.Cryptography;
+global using System.Text;
 global using System.Text.Json;
 
 // Third-party Libraries
@@ -52,6 +54,7 @@ global using Masa.Scheduler.Contracts.Server.Model;
 // MASA Scheduler Services Worker
 global using Masa.Scheduler.Services.Worker.Domain.Managers.Workers;
 global using Masa.Scheduler.Services.Worker.Domain.Managers.Workers.Data;
+global using Masa.Scheduler.Services.Worker.Domain.Managers.Workers.Resources;
 global using Masa.Scheduler.Services.Worker.Domain.Managers.Workers.TaskHandlers;
 global using Masa.Scheduler.Services.Worker.Infrastructure;
 global using Masa.Scheduler.Services.Worker.Infrastructure.Extensions;
