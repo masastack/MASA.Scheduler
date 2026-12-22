@@ -13,6 +13,9 @@ public static class SchedulerWorkerManagerServiceCollectionExtensions
         services.AddTransient<JobAppTaskHandler>();
         services.AddTransient<DaprServiceInvocationTaskHanlder>();
         services.AddSingleton<SchedulerWorkerManagerData>();
+        services.AddSingleton<JobAppResourceStore>();
+        // 放在 SchedulerWorkerManagerHostService 之前注册，避免被其长时间运行的启动流程阻塞
+        services.AddHostedService<JobAppResourceCleanupService>();
         services.AddHostedService<SchedulerWorkerManagerHostService>();
         services.AddScoped<IScopedProcessingService, WorkerScopedProcessingService>();
         return services;
