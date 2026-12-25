@@ -5,14 +5,6 @@ services:
   redis:
     image: redis:alpine
 
-  masa.scheduler.database:
-     image: mcr.microsoft.com/mssql/server:2019-latest
-     ports:
-       - "14333:1433"
-     environment:
-      - SA_PASSWORD=P@ssw0rd
-      - ACCEPT_EULA=Y
-
   masa.scheduler.web.admin:
     environment:
       - ASPNETCORE_ENVIRONMENT=Develop
@@ -36,7 +28,6 @@ services:
       - "19601:80"
       - "19611:443"
     depends_on:
-      - masa.scheduler.database
       - redis
     volumes:
       - ${APPDATA}/Microsoft/UserSecrets:/root/.microsoft/usersecrets:ro
@@ -66,8 +57,6 @@ services:
     ports:
       - "19602:80"
       - "19612:443"
-    depends_on:
-      - masa.scheduler.database
     volumes:
       - ${APPDATA}/Microsoft/UserSecrets:/root/.microsoft/usersecrets:ro
       - ${APPDATA}/ASP.NET/Https:/root/.aspnet/https:ro
