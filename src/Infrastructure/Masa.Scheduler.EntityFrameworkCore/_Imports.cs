@@ -22,6 +22,9 @@ global using System.Reflection;
 global using System.Text.Json;
 global using System.Text.RegularExpressions;
 
+// MASA Scheduler Contracts
+global using Masa.Scheduler.Contracts.Server.Infrastructure.Enums;
+
 // MASA Scheduler Domain Aggregates
 global using Masa.Scheduler.Services.Server.Domain.Aggregates.Jobs;
 global using Masa.Scheduler.Services.Server.Domain.Aggregates.Jobs.Configs;
