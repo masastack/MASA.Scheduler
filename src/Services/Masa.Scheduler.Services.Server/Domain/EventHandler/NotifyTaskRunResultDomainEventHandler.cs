@@ -5,7 +5,7 @@ namespace Masa.Scheduler.Services.Server.Domain.EventHandler;
 
 public class NotifyTaskRunResultDomainEventHandler
 {
-    private readonly IRepository<SchedulerTask> _schedulerTaskRepository;
+    private readonly ISchedulerTaskRepository _schedulerTaskRepository;
     private readonly SchedulerDbContext _dbContext;
     private readonly IRepository<SchedulerJob> _schedulerJobRepository;
     private readonly SignalRUtils _signalRUtils;
@@ -19,7 +19,7 @@ public class NotifyTaskRunResultDomainEventHandler
     private readonly IDatabase _redis;
 
     public NotifyTaskRunResultDomainEventHandler(
-        IRepository<SchedulerTask> schedulerTaskRepository,
+        ISchedulerTaskRepository schedulerTaskRepository,
         SchedulerDbContext dbContext,
         IRepository<SchedulerJob> schedulerJobRepository,
         SignalRUtils signalRUtils,
@@ -115,13 +115,13 @@ public class NotifyTaskRunResultDomainEventHandler
 
         if (task.TaskStatus != TaskRunStatus.WaitToRetry)
         {
-            var waitForRunTask = await _dbContext.Tasks.AsNoTracking().Include(t => t.Job).OrderBy(x=>x.Id).FirstOrDefaultAsync(t => t.TaskStatus == TaskRunStatus.WaitToRun && t.JobId == task.JobId);
+            var waitForRunTaskId = await _schedulerTaskRepository.FindNextWaitingTaskIdAsync(task.JobId);
 
-            if (waitForRunTask != null)
+            if (waitForRunTaskId.HasValue)
             {
                 var startWaittingTaskevent = new StartWaitingTaskIntergrationEvent()
                 {
-                    TaskId = waitForRunTask.Id,
+                    TaskId = waitForRunTaskId.Value,
                     OperatorId = task.OperatorId,
                 };
 

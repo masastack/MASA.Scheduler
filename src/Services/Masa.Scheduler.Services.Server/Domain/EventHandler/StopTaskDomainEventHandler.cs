@@ -10,7 +10,6 @@ public class StopTaskDomainEventHandler
     private readonly SchedulerServerManager _serverManager;
     private readonly SignalRUtils _signalRUtils;
     private readonly IMapper _mapper;
-    private readonly SchedulerDbContext _dbContext;
     private readonly IDistributedCacheClient _distributedCacheClient;
     private readonly IIntegrationEventBus _eventBus;
     private readonly ISchedulerBackend _schedulerBackend;
@@ -22,7 +21,6 @@ public class StopTaskDomainEventHandler
         ISchedulerJobRepository schedulerJobRepository,
         SignalRUtils signalRUtils,
         IMapper mapper,
-        SchedulerDbContext dbContext,
         IDistributedCacheClient distributedCacheClient,
         ISchedulerBackend schedulerBackend)
     {
@@ -32,7 +30,6 @@ public class StopTaskDomainEventHandler
         _schedulerJobRepository = schedulerJobRepository;
         _signalRUtils = signalRUtils;
         _mapper = mapper;
-        _dbContext = dbContext;
         _distributedCacheClient = distributedCacheClient;
         _schedulerBackend = schedulerBackend;
     }
@@ -81,13 +78,13 @@ public class StopTaskDomainEventHandler
 
             var dto = _mapper.Map<SchedulerTaskDto>(task);
 
-            var waitForRunTask = await _dbContext.Tasks.Include(t => t.Job).OrderBy(x => x.Id).FirstOrDefaultAsync(t => t.TaskStatus == TaskRunStatus.WaitToRun && t.JobId == task.JobId);
+            var waitForRunTaskId = job == null ? null : await _schedulerTaskRepository.FindNextWaitingTaskIdAsync(task.JobId);
 
-            if (waitForRunTask != null)
+            if (waitForRunTaskId.HasValue)
             {
                 var startWaittingTaskevent = new StartWaitingTaskIntergrationEvent()
                 {
-                    TaskId = waitForRunTask.Id,
+                    TaskId = waitForRunTaskId.Value,
                     OperatorId = task.OperatorId,
                 };
 

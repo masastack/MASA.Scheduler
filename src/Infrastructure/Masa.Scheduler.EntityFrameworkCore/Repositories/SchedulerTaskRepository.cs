@@ -20,4 +20,17 @@ public class SchedulerTaskRepository : Repository<SchedulerDbContext, SchedulerT
     {
         return await Context.Set<SchedulerTask>().AnyAsync(predicate);
     }
+
+    public async Task<Guid?> FindNextWaitingTaskIdAsync(Guid jobId)
+    {
+        // Keep TaskRunStatus.WaitToRun inline so EF emits a constant that matches the partial index
+        // IX_SchedulerTask_WaitToRun_JobId_Time. Sorting by Id or CreationTime first lets PostgreSQL
+        // walk a single-column index over the whole table.
+        return await Context.Set<SchedulerTask>()
+            .Where(t => t.JobId == jobId && t.TaskStatus == TaskRunStatus.WaitToRun)
+            .OrderBy(t => t.SchedulerTime)
+            .ThenBy(t => t.CreationTime)
+            .Select(t => (Guid?)t.Id)
+            .FirstOrDefaultAsync();
+    }
 }
